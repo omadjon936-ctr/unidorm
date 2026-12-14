@@ -1,0 +1,47 @@
+name: UniDorm CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  test-and-docker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./unidorm
+
+    steps:
+      - name: Kodni yuklab olish
+        uses: actions/checkout@v4
+
+      - name: Python 3.11 o'rnatish
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Kutubxonalarni o'rnatish
+        run: pip install -r requirements.txt
+
+      - name: Avtomatik testlarni ishga tushirish (Pytest)
+        env:
+          SECRET_KEY: test-secret-key
+          FLASK_DEBUG: "False"
+          PYTHONPATH: "."
+        run: pytest -v
+
+      - name: Docker obrazini yaratish va konteynerni tekshirish
+        run: |
+          docker build -t unidorm-app:latest .
+          docker run -d -p 5000:5000 --name unidorm-container unidorm-app:latest
+          sleep 5
+          curl -f http://127.0.0.1:5000/health
+          docker stop unidorm-container
+
+  deploy:
+    needs: test-and-docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Render bulutli serveriga uzatish (Auto-Deploy)
+        run: echo "Testlar va Docker konteyner muvaffaqiyatli o'tdi. Render GitHub orqali avtomatik yangilanmoqda."
