@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block title %}Talaba kabineti — UniDorm{% endblock %}
+
+{% block body %}
+<div class="app-layout">
+    <aside class="app-sidebar">
+        <div class="sidebar-brand">
+            <div class="auth-logo" style="width: 36px; height: 36px; font-size: 1.1rem;"><i class="bi bi-building-check"></i></div>
+            <div>
+                <div class="fw-bold small">UNIDORM</div>
+                <div style="font-size: 0.7rem; opacity: 0.75;">Talaba axborot tizimi</div>
+            </div>
+        </div>
+        <div class="sidebar-nav">
+            <button class="sidebar-link active" onclick="showTab('tab-home', this)"><i class="bi bi-person-vcard"></i>Shaxsiy kabinet</button>
+            <button class="sidebar-link" onclick="showTab('tab-unis', this)"><i class="bi bi-bank"></i>Universitetlar ({{ universities|length }})</button>
+            <button class="sidebar-link" onclick="showTab('tab-rooms', this)"><i class="bi bi-door-open"></i>Xonalar va Ariza</button>
+            <button class="sidebar-link" onclick="showTab('tab-payments', this)"><i class="bi bi-receipt"></i>To'lovlar va Cheklar</button>
+            <a class="sidebar-link" href="{{ url_for('api_vacancies') }}" target="_blank"><i class="bi bi-code-slash"></i>Bo'sh joylar API</a>
+        </div>
+        <div class="p-3 border-top border-secondary border-opacity-25">
+            <div class="small fw-semibold text-white text-truncate">{{ current_user.full_name }}</div>
+            <div class="small text-secondary mb-2" style="font-size: 0.75rem;">ID: {{ current_user.student_code }}</div>
+            <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-light w-100">Chiqish</a>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="app-topbar">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fw-bold small d-lg-none">UNIDORM</span>
+                <span class="badge bg-primary-subtle text-primary-emphasis border">{{ current_user.university_short or 'OTM' }}</span>
+                <span class="small text-secondary d-none d-md-inline">{{ current_user.university_name }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="small fw-semibold d-none d-sm-inline">{{ current_user.full_name }}</span>
+                <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-secondary d-lg-none text-white border-light">Chiqish</a>
+            </div>
+        </header>
+
+        <div class="app-content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show py-2 px-3 small mb-3">
+                            {{ message }}
+                            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <!-- TAB 1: ASOSIY -->
+            <div id="tab-home" class="app-tab">
+                <div class="id-card-gov mb-3 shadow-sm">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                        <div>
+                            <div class="text-uppercase opacity-75 mb-1" style="font-size: 0.72rem; letter-spacing: 0.6px;">
+                                TALABA ELEKTRON GUVOHNOMASI &bull; {{ current_user.university_short }}
+                            </div>
+                            <h5 class="fw-bold mb-1">{{ current_user.full_name }}</h5>
+                            <div class="small opacity-90">
+                                ID: <strong>{{ current_user.student_code }}</strong>
+                                {% if current_user.faculty %} &bull; {{ current_user.faculty }}{% endif %}
+                                {% if current_user.group_name %} ({{ current_user.group_name }}, {{ current_user.course }}-kurs){% endif %}
+                            </div>
+                        </div>
+                        <div class="text-md-end">
+                            {% if active_assignment %}
+                                <span class="badge bg-success px-3 py-2">TTJ BILAN TA'MINLANGAN</span>
+                                <div class="small mt-1 fw-semibold">{{ active_assignment.building }}, {{ active_assignment.room_number }}-xona</div>
+                            {% else %}
+                                <span class="badge bg-warning text-dark px-3 py-2">XONA BIRIKTIRILMAGAN</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-6 col-md-4">
+                        <div class="kpi-box">
+                            <div class="small text-secondary">Joriy yashash joyi</div>
+                            {% if active_assignment %}
+                                <div class="fw-bold fs-5 mt-1">{{ active_assignment.building }}, {{ active_assignment.room_number }}-xona</div>
+                                <div class="small text-success">Order faol holatda</div>
+                            {% else %}
+                                <div class="fw-bold fs-6 mt-1 text-muted">Biriktirilmagan</div>
+                                <div class="small text-primary">Ariza yuborish mumkin</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <div class="kpi-box">
+                            <div class="small text-secondary">OTMdagi mos bo'sh joylar</div>
+                            <div class="fw-bold fs-5 mt-1">{{ available_rooms|length }} ta xona</div>
+                            <div class="small text-secondary">Avtomatik tahlil bo'yicha</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="kpi-box">
+                            <div class="small text-secondary">Jami to'langan mablag'</div>
+                            <div class="fw-bold fs-5 mt-1">{{ "{:,}".format(total_paid) }} so'm</div>
+                            <div class="small text-secondary">{{ my_payments|length }} ta tasdiqlangan chek</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="gov-panel mb-3">
+                    <div class="gov-panel-header">
+                        <span class="fw-bold small"><i class="bi bi-file-earmark-check me-2 text-primary"></i>TTJga joylashish arizasi va order holati</span>
+                        {% if not active_assignment %}
+                            <form method="POST" action="{{ url_for('student_auto_assign') }}">
+                                <button type="submit" class="btn btn-sm text-white fw-semibold" style="background: #0f294a;">
+                                    <i class="bi bi-cpu me-1"></i>Bo'sh joyni avtomatik aniqlash
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                    <div class="p-3">
+                        {% if my_assignments %}
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle small mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>Order №</th><th>OTM va Xona</th><th>Sana</th><th>Holat</th><th>Izoh</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for a in my_assignments %}
+                                            <tr>
+                                                <td class="fw-semibold">#ORD-{{ 1000 + a.id }}</td>
+                                                <td>{{ a.university_short }} &mdash; {{ a.building }}, {{ a.room_number }}-xona ({{ a.floor }}-qavat)</td>
+                                                <td>{{ a.check_in_date }}</td>
+                                                <td>
+                                                    {% if a.status == 'faol' %}<span class="status-pill pill-green">Order tasdiqlandi</span>
+                                                    {% elif a.status == 'kutilmoqda' %}<span class="status-pill pill-amber">Ko'rib chiqilmoqda</span>
+                                                    {% else %}<span class="status-pill pill-red">{{ a.status }}</span>{% endif %}
+                                                </td>
+                                                <td class="text-secondary">{{ a.note }}</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <div class="text-center py-3 small text-secondary">
+                                Sizda hali yuborilgan arizalar mavjud emas. Yuqoridagi <strong>«Bo'sh joyni avtomatik aniqlash»</strong> tugmasini bosing.
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: UNIVERSITETLAR -->
+            <div id="tab-unis" class="app-tab d-none">
+                <div class="gov-panel">
+                    <div class="gov-panel-header">
+                        <span class="fw-bold small"><i class="bi bi-bank me-2 text-primary"></i>Oliy ta'lim muassasalari va TTJ ko'rsatkichlari</span>
+                    </div>
+                    <div class="p-3">
+                        <div class="row g-3">
+                            {% for u in universities %}
+                                <div class="col-md-6">
+                                    <a href="{{ url_for('student_university_detail', uni_id=u.id) }}" class="uni-list-item h-100">
+                                        <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <span class="status-pill pill-blue">{{ u.short_name }}</span>
+                                            <span class="status-pill pill-green">{{ u.total_free }} ta bo'sh joy</span>
+                                        </div>
+                                        <div class="fw-bold mb-1">{{ u.name }}</div>
+                                        <div class="small text-secondary mb-2"><i class="bi bi-geo-alt me-1"></i>{{ u.city }}, {{ u.address }}</div>
+                                        <div class="d-flex justify-content-between small pt-2 border-top text-secondary">
+                                            <span>Xonalar: <strong>{{ u.total_rooms }}</strong></span>
+                                            <span>Bandlik: <strong>{{ u.occupancy_rate }}%</strong></span>
+                                            <span class="text-primary fw-semibold">Batafsil &rarr;</span>
+                                        </div>
+                                    </a>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: XONALAR -->
+            <div id="tab-rooms" class="app-tab d-none">
+                <div class="gov-panel">
+                    <div class="gov-panel-header">
+                        <span class="fw-bold small">{{ current_user.university_short }} bo'yicha sizga mos bo'sh xonalar</span>
+                        <form method="POST" action="{{ url_for('student_auto_assign') }}">
+                            <button type="submit" class="btn btn-sm btn-primary">Avtomatik tanlash</button>
+                        </form>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>Bino / Xona</th><th>Qavat</th><th>Bo'sh o'rin</th><th>Sharoitlar</th><th>Oylik narx</th><th class="text-end">Harakat</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for r in available_rooms %}
+                                    <tr>
+                                        <td class="fw-semibold">{{ r.building }}, {{ r.room_number }}-xona</td>
+                                        <td>{{ r.floor }}-qavat</td>
+                                        <td><span class="status-pill pill-green">{{ r.free_beds }} / {{ r.capacity }}</span></td>
+                                        <td class="text-secondary">{{ r.description }}</td>
+                                        <td class="fw-semibold">{{ "{:,}".format(r.monthly_price) }} so'm</td>
+                                        <td class="text-end">
+                                            <form method="POST" action="{{ url_for('apply_room', room_id=r.room_id) }}">
+                                                <button class="btn btn-sm btn-outline-primary">Ariza yuborish</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="6" class="text-center py-3 text-secondary">Hozircha bo'sh xonalar topilmadi.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: TO'LOVLAR -->
+            <div id="tab-payments" class="app-tab d-none">
+                <div class="row g-3">
+                    <div class="col-lg-5">
+                        <div class="gov-panel">
+                            <div class="gov-panel-header"><span class="fw-bold small">TTJ ijara to'lovini amalga oshirish</span></div>
+                            <div class="p-3">
+                                <form method="POST" action="{{ url_for('student_pay') }}">
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">Hisob davri (Oy)</label>
+                                        <input type="text" name="month_label" class="form-control form-control-sm" placeholder="Masalan: Dekabr 2026" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">To'lov summasi (so'm)</label>
+                                        <input type="number" name="amount" class="form-control form-control-sm" value="{{ active_assignment.monthly_price if active_assignment else 220000 }}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">To'lov tizimi</label>
+                                        <select name="payment_method" class="form-select form-select-sm">
+                                            <option value="Payme">Payme</option>
+                                            <option value="Click">Click</option>
+                                            <option value="Uzum Bank">Uzum Bank</option>
+                                        </select>
+                                    </div>
+                                    <button type="submit" class="btn btn-sm text-white w-100 fw-semibold py-2" style="background: #0f294a;">
+                                        To'lovni tasdiqlash
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-7">
+                        <div class="gov-panel">
+                            <div class="gov-panel-header"><span class="fw-bold small">Elektron to'lov cheklari reyestri</span></div>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle small mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>Tranzaksiya ID</th><th>Davr</th><th>Tizim</th><th>Summa</th><th>Sana</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for p in my_payments %}
+                                            <tr>
+                                                <td class="font-monospace fw-semibold">{{ p.transaction_id }}</td>
+                                                <td>{{ p.month_label }}</td>
+                                                <td>{{ p.payment_method }}</td>
+                                                <td class="fw-bold text-success">{{ "{:,}".format(p.amount) }} so'm</td>
+                                                <td class="text-secondary">{{ p.paid_at[:10] }}</td>
+                                            </tr>
+                                        {% else %}
+                                            <tr><td colspan="5" class="text-center py-3 text-secondary">To'lovlar tarixi bo'sh.</td></tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <nav class="mobile-bottom-nav">
+        <button class="mobile-nav-btn active" onclick="showTab('tab-home', this)"><i class="bi bi-person-vcard"></i><span>Kabinet</span></button>
+        <button class="mobile-nav-btn" onclick="showTab('tab-unis', this)"><i class="bi bi-bank"></i><span>OTMlar</span></button>
+        <button class="mobile-nav-btn" onclick="showTab('tab-rooms', this)"><i class="bi bi-door-open"></i><span>Xonalar</span></button>
+        <button class="mobile-nav-btn" onclick="showTab('tab-payments', this)"><i class="bi bi-receipt"></i><span>To'lovlar</span></button>
+    </nav>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showTab(tabId, btn) {
+    document.querySelectorAll('.app-tab').forEach(el => el.classList.add('d-none'));
+    document.getElementById(tabId).classList.remove('d-none');
+    document.querySelectorAll('.sidebar-link, .mobile-nav-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+}
+</script>
+{% endblock %}

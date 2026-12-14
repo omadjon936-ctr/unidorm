@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}UniDorm — Tizimga kirish{% endblock %}
+
+{% block body %}
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-logo"><i class="bi bi-building-check"></i></div>
+            <div>
+                <div class="fw-bold fs-6">UNIDORM AXBOROT TIZIMI</div>
+                <div class="small opacity-75" style="font-size: 0.78rem;">Ko'p universitetli TTJ boshqaruv platformasi</div>
+            </div>
+        </div>
+
+        <div class="p-4">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} py-2 px-3 small mb-3">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <!-- 3 xil rol: Talaba, OTM Admini, Super Admin -->
+            <div class="role-switcher-3 mb-3">
+                <button type="button" class="role-btn active" id="btnStudent" onclick="switchRole('student')">
+                    <i class="bi bi-person-badge me-1"></i>Talaba
+                </button>
+                <button type="button" class="role-btn" id="btnUniAdmin" onclick="switchRole('uni_admin')">
+                    <i class="bi bi-building-gear me-1"></i>OTM Admini
+                </button>
+                <button type="button" class="role-btn" id="btnSuperAdmin" onclick="switchRole('superadmin')">
+                    <i class="bi bi-shield-lock me-1"></i>Super Admin
+                </button>
+            </div>
+
+            <form method="POST" action="{{ url_for('login') }}">
+                <input type="hidden" name="login_type" id="loginTypeInput" value="student">
+
+                <div class="mb-3" id="uniSelectBlock">
+                    <label class="form-label small fw-semibold text-secondary mb-1">1. Oliy ta'lim muassasasini tanlang</label>
+                    <select name="university_id" id="universitySelect" class="form-select">
+                        <option value="">OTM ro'yxatidan tanlang...</option>
+                        {% for u in universities %}
+                            <option value="{{ u.id }}" {% if selected_uni == u.id %}selected{% endif %}>
+                                {{ u.short_name }} — {{ u.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary mb-1" id="loginLabel">2. Talaba ID yoki Email</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                        <input type="text" name="login_id" id="loginIdInput" class="form-control" placeholder="391241100452" required>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary mb-1">Parol</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light"><i class="bi bi-key"></i></span>
+                        <input type="password" name="password" id="passwordInput" class="form-control" placeholder="••••••••" required>
+                    </div>
+                </div>
+
+                <div class="d-grid mt-4">
+                    <button type="submit" class="btn fw-semibold py-2 text-white" style="background: #0f294a;">
+                        Tizimga kirish
+                    </button>
+                </div>
+            </form>
+
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top small">
+                <a href="{{ url_for('register') }}" class="text-decoration-none fw-semibold" style="color: #1b4b8a;">
+                    <i class="bi bi-person-plus me-1"></i>Talaba ro'yxatdan o'tishi
+                </a>
+                <a href="{{ url_for('public_universities') }}" class="text-decoration-none text-secondary">
+                    <i class="bi bi-bank me-1"></i>OTMlar ({{ universities|length }})
+                </a>
+            </div>
+
+            <!-- Sinov hisoblari -->
+            <div class="mt-3 pt-2 border-top">
+                <div class="text-muted mb-2" style="font-size: 0.73rem;">Tezkor kirish (sinov hisoblari):</div>
+                <div class="d-grid gap-1" style="grid-template-columns: repeat(2, 1fr);">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size: 0.74rem;" onclick="fillDemo('student_samdu')">
+                        Talaba (SamDU)
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size: 0.74rem;" onclick="fillDemo('admin_samdu')">
+                        SamDU Admini
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size: 0.74rem;" onclick="fillDemo('admin_tatu')">
+                        TATU Admini
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" style="font-size: 0.74rem;" onclick="fillDemo('superadmin')">
+                        Super Admin (Barcha OTM)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function switchRole(role) {
+    document.getElementById('loginTypeInput').value = role;
+    document.getElementById('btnStudent').classList.toggle('active', role === 'student');
+    document.getElementById('btnUniAdmin').classList.toggle('active', role === 'uni_admin');
+    document.getElementById('btnSuperAdmin').classList.toggle('active', role === 'superadmin');
+
+    const uniBlock = document.getElementById('uniSelectBlock');
+    const loginLabel = document.getElementById('loginLabel');
+    const loginInput = document.getElementById('loginIdInput');
+
+    if (role === 'superadmin') {
+        uniBlock.style.display = 'none';
+        loginLabel.textContent = 'Super Admin logini';
+        loginInput.placeholder = 'superadmin@unidorm.uz';
+    } else if (role === 'uni_admin') {
+        uniBlock.style.display = 'block';
+        loginLabel.textContent = '2. OTM Admin logini';
+        loginInput.placeholder = 'admin@samdu.uz yoki admin@tatu.uz';
+    } else {
+        uniBlock.style.display = 'block';
+        loginLabel.textContent = '2. Talaba ID yoki Email';
+        loginInput.placeholder = '391241100452';
+    }
+}
+
+function selectUniByShort(shortName) {
+    const sel = document.getElementById('universitySelect');
+    for (let i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].text.startsWith(shortName)) {
+            sel.selectedIndex = i;
+            break;
+        }
+    }
+}
+
+function fillDemo(preset) {
+    if (preset === 'student_samdu') {
+        switchRole('student');
+        selectUniByShort('SamDU');
+        document.getElementById('loginIdInput').value = '391241100452';
+        document.getElementById('passwordInput').value = 'student123';
+    } else if (preset === 'admin_samdu') {
+        switchRole('uni_admin');
+        selectUniByShort('SamDU');
+        document.getElementById('loginIdInput').value = 'admin@samdu.uz';
+        document.getElementById('passwordInput').value = 'samdu123';
+    } else if (preset === 'admin_tatu') {
+        switchRole('uni_admin');
+        selectUniByShort('TATU');
+        document.getElementById('loginIdInput').value = 'admin@tatu.uz';
+        document.getElementById('passwordInput').value = 'tatu123';
+    } else {
+        switchRole('superadmin');
+        document.getElementById('loginIdInput').value = 'superadmin@unidorm.uz';
+        document.getElementById('passwordInput').value = 'super123';
+    }
+}
+</script>
+{% endblock %}

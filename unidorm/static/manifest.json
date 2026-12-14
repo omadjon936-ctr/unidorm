@@ -1,0 +1,16 @@
+{
+  "name": "UniDorm — Talabalar Turar Joylari Axborot Tizimi",
+  "short_name": "UniDorm",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0f294a",
+  "description": "Oliy ta'lim muassasalari talabalar turar joylarini boshqarish axborot tizimi",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

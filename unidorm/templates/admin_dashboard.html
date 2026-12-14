@@ -1,0 +1,517 @@
+{% extends "base.html" %}
+{% block title %}Ma'muriyat paneli — UniDorm{% endblock %}
+
+{% block body %}
+<div class="app-layout">
+    <aside class="app-sidebar">
+        <div class="sidebar-brand">
+            <div class="auth-logo" style="width: 36px; height: 36px; font-size: 1.1rem;"><i class="bi bi-shield-check"></i></div>
+            <div>
+                <div class="fw-bold small">
+                    {% if current_user.role == 'superadmin' %}UNIDORM SUPERADMIN{% else %}{{ current_user.university_short }} ADMIN{% endif %}
+                </div>
+                <div style="font-size: 0.7rem; opacity: 0.75;">
+                    {% if current_user.role == 'superadmin' %}Barcha OTMlar nazorati{% else %}OTM TTJ ma'muriyati{% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="sidebar-nav">
+            <button class="sidebar-link active" onclick="showAdminTab('adm-orders', this)">
+                <i class="bi bi-file-earmark-text"></i>Arizalar va Orderlar
+                {% if pending_count > 0 %}<span class="badge bg-warning text-dark ms-auto">{{ pending_count }}</span>{% endif %}
+            </button>
+            <button class="sidebar-link" onclick="showAdminTab('adm-rooms', this)"><i class="bi bi-door-open"></i>Xonalar fondi ({{ rooms|length }})</button>
+            <button class="sidebar-link" onclick="showAdminTab('adm-unis', this)">
+                <i class="bi bi-bank"></i>
+                {% if current_user.role == 'superadmin' %}OTMlar va Adminlar{% else %}OTM ma'lumotlari{% endif %}
+            </button>
+            <button class="sidebar-link" onclick="showAdminTab('adm-students', this)"><i class="bi bi-people"></i>Talabalar ({{ students|length }})</button>
+            <button class="sidebar-link" onclick="showAdminTab('adm-payments', this)"><i class="bi bi-cash-coin"></i>To'lovlar ({{ payments|length }})</button>
+            <a class="sidebar-link" href="{{ url_for('api_vacancies', university_id=selected_uni) }}" target="_blank"><i class="bi bi-braces"></i>REST API (JSON)</a>
+        </div>
+        <div class="p-3 border-top border-secondary border-opacity-25">
+            <div class="small fw-semibold text-white text-truncate">{{ current_user.full_name }}</div>
+            <div class="small text-secondary mb-2" style="font-size: 0.75rem;">
+                {% if current_user.role == 'superadmin' %}Respublika Administratori{% else %}{{ current_user.university_short }} Ma'muriyati{% endif %}
+            </div>
+            <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-light w-100">Tizimdan chiqish</a>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="app-topbar">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fw-bold small">
+                    {% if current_user.role == 'superadmin' %}
+                        RESPUBLIKA BO'YICHA BOSHQARUV
+                    {% else %}
+                        {{ current_user.university_name }}
+                    {% endif %}
+                </span>
+            </div>
+            <form method="GET" class="d-flex gap-2">
+                {% if current_user.role == 'superadmin' %}
+                    <select name="university_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Barcha OTMlar</option>
+                        {% for u in all_universities %}
+                            <option value="{{ u.id }}" {% if selected_uni == u.id %}selected{% endif %}>{{ u.short_name }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Qidiruv...">
+                <button class="btn btn-sm btn-primary">Izlash</button>
+            </form>
+        </header>
+
+        <div class="app-content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show py-2 px-3 small mb-3">
+                            {{ message }}
+                            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <!-- KPIs -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-lg-3"><div class="kpi-box"><div class="small text-secondary">Umumiy sig'im / Bo'sh</div><div class="fs-5 fw-bold mt-1">{{ summary.total_capacity }} / <span class="text-success">{{ summary.total_free }}</span></div></div></div>
+                <div class="col-6 col-lg-3"><div class="kpi-box"><div class="small text-secondary">Bandlik ko'rsatkichi</div><div class="fs-5 fw-bold mt-1 text-primary">{{ summary.occupancy_rate }}%</div></div></div>
+                <div class="col-6 col-lg-3"><div class="kpi-box"><div class="small text-secondary">Yangi arizalar</div><div class="fs-5 fw-bold mt-1 text-warning">{{ pending_count }} ta</div></div></div>
+                <div class="col-6 col-lg-3"><div class="kpi-box"><div class="small text-secondary">Jami tushum</div><div class="fs-5 fw-bold mt-1 text-success">{{ "{:,}".format(total_revenue) }} so'm</div></div></div>
+            </div>
+
+            <!-- 1. ARIZALAR VA ORDERLAR -->
+            <div id="adm-orders" class="adm-tab">
+                <div class="gov-panel mb-3">
+                    <div class="gov-panel-header"><span class="fw-bold small">Talabani xonaga biriktirish (Order rasmiylashtirish)</span></div>
+                    <div class="p-3">
+                        <form method="POST" action="{{ url_for('add_assignment') }}" class="row g-2">
+                            <div class="col-md-4">
+                                <select name="student_id" class="form-select form-select-sm" required>
+                                    <option value="">Talabani tanlang...</option>
+                                    {% for s in students %}
+                                        <option value="{{ s.id }}">{{ s.full_name }} ({{ s.university_short or '' }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <select name="room_id" class="form-select form-select-sm" required>
+                                    <option value="">Bo'sh xonani tanlang...</option>
+                                    {% for r in rooms if r.is_available %}
+                                        <option value="{{ r.id }}">{{ r.university_short }} | {{ r.building }}, {{ r.room_number }}-xona (bo'sh: {{ r.free_beds }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-2"><input type="text" name="note" class="form-control form-control-sm" placeholder="Order raqami / izoh"></div>
+                            <div class="col-md-2 d-grid"><button class="btn btn-sm text-white fw-semibold" style="background: #0f294a;">Order berish</button></div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="gov-panel">
+                    <div class="gov-panel-header"><span class="fw-bold small">Arizalar va faol orderlar reyestri</span></div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>№</th><th>Talaba (ID)</th><th>OTM / Xona</th><th>Sana</th><th>Holat</th><th class="text-end">Boshqaruv</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for a in assignments %}
+                                    <tr>
+                                        <td class="fw-semibold">#{{ 1000 + a.id }}</td>
+                                        <td>
+                                            <div class="fw-semibold">{{ a.student_name }}</div>
+                                            <div class="text-secondary" style="font-size: 0.75rem;">ID: {{ a.student_code }}</div>
+                                        </td>
+                                        <td>{{ a.university_short }} &mdash; {{ a.building }}, {{ a.room_number }}-xona</td>
+                                        <td>{{ a.check_in_date }}</td>
+                                        <td>
+                                            {% if a.status == 'faol' %}<span class="status-pill pill-green">Faol order</span>
+                                            {% elif a.status == 'kutilmoqda' %}<span class="status-pill pill-amber">Kutilmoqda</span>
+                                            {% else %}<span class="status-pill pill-red">{{ a.status }}</span>{% endif %}
+                                        </td>
+                                        <td class="text-end">
+                                            <div class="d-inline-flex gap-1">
+                                                {% if a.status != 'faol' %}
+                                                    <form method="POST" action="{{ url_for('update_assignment_status', assign_id=a.id, new_status='faol') }}">
+                                                        <button class="btn btn-sm btn-success">Tasdiqlash</button>
+                                                    </form>
+                                                {% endif %}
+                                                {% if a.status == 'kutilmoqda' %}
+                                                    <form method="POST" action="{{ url_for('update_assignment_status', assign_id=a.id, new_status='rad_etilgan') }}">
+                                                        <button class="btn btn-sm btn-outline-warning">Rad etish</button>
+                                                    </form>
+                                                {% endif %}
+                                                {% if a.status == 'faol' %}
+                                                    <form method="POST" action="{{ url_for('update_assignment_status', assign_id=a.id, new_status='chiqarilgan') }}">
+                                                        <button class="btn btn-sm btn-outline-secondary">Chiqarish</button>
+                                                    </form>
+                                                {% endif %}
+                                                <form method="POST" action="{{ url_for('delete_assignment', assign_id=a.id) }}">
+                                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="6" class="text-center py-3 text-secondary">Hozircha arizalar mavjud emas.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. XONALAR FONDI (QO'SHISH + TAHRIRLASH MODAL + O'CHIRISH) -->
+            <div id="adm-rooms" class="adm-tab d-none">
+                <div class="gov-panel mb-3">
+                    <div class="gov-panel-header"><span class="fw-bold small">Yangi TTJ xonasini qo'shish</span></div>
+                    <div class="p-3">
+                        <form method="POST" action="{{ url_for('add_room') }}" class="row g-2">
+                            {% if current_user.role == 'superadmin' %}
+                                <div class="col-md-2">
+                                    <select name="university_id" class="form-select form-select-sm" required>
+                                        {% for u in all_universities %}<option value="{{ u.id }}">{{ u.short_name }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+                            <div class="col-md-2"><input type="text" name="building" class="form-control form-control-sm" placeholder="Bino (1-TTJ)" required></div>
+                            <div class="col-md-1"><input type="text" name="room_number" class="form-control form-control-sm" placeholder="Xona" required></div>
+                            <div class="col-md-1"><input type="number" name="floor" class="form-control form-control-sm" value="1" min="1" title="Qavat"></div>
+                            <div class="col-md-1"><input type="number" name="capacity" class="form-control form-control-sm" value="4" min="1" title="Sig'im"></div>
+                            <div class="col-md-2">
+                                <select name="gender_type" class="form-select form-select-sm">
+                                    <option value="erkak">O'g'il bolalar</option>
+                                    <option value="ayol">Qiz bolalar</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3"><input type="number" name="monthly_price" class="form-control form-control-sm" value="250000" placeholder="Oylik narx"></div>
+                            <div class="col-md-10"><input type="text" name="description" class="form-control form-control-sm" placeholder="Jihozlanishi va qulayliklar"></div>
+                            <div class="col-md-2 d-grid"><button class="btn btn-sm btn-primary">Qo'shish</button></div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="gov-panel">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>OTM</th><th>Bino / Xona</th><th>Band / Sig'im</th><th>Turi</th><th>Oylik narx</th><th class="text-end">Tahrirlash / O'chirish</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for r in rooms %}
+                                    <tr>
+                                        <td><span class="status-pill pill-blue">{{ r.university_short }}</span></td>
+                                        <td>
+                                            <div class="fw-semibold">{{ r.building }}, {{ r.room_number }}-xona ({{ r.floor }}-qavat)</div>
+                                            <div class="text-secondary" style="font-size: 0.75rem;">{{ r.description }}</div>
+                                        </td>
+                                        <td>{{ r.occupied_count }} / {{ r.capacity }} <span class="text-success">(bo'sh: {{ r.free_beds }})</span></td>
+                                        <td>{{ "O'g'il bolalar" if r.gender_type == 'erkak' else "Qiz bolalar" }}</td>
+                                        <td>{{ "{:,}".format(r.monthly_price) }} so'm</td>
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editRoomModal{{ r.id }}" title="Tahrirlash">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </button>
+                                            <form method="POST" action="{{ url_for('delete_room', room_id=r.id) }}" class="d-inline">
+                                                <button class="btn btn-sm btn-outline-danger" title="O'chirish"><i class="bi bi-trash"></i></button>
+                                            </form>
+
+                                            <!-- Edit Room Modal -->
+                                            <div class="modal fade text-start" id="editRoomModal{{ r.id }}" tabindex="-1">
+                                                <div class="modal-dialog">
+                                                    <div class="modal-content">
+                                                        <form method="POST" action="{{ url_for('edit_room', room_id=r.id) }}">
+                                                            <div class="modal-header">
+                                                                <h6 class="modal-title fw-bold">Xonani tahrirlash: {{ r.building }}, {{ r.room_number }}-xona</h6>
+                                                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                            </div>
+                                                            <div class="modal-body row g-2">
+                                                                <div class="col-6"><label class="form-label small">Bino</label><input type="text" name="building" class="form-control form-control-sm" value="{{ r.building }}" required></div>
+                                                                <div class="col-6"><label class="form-label small">Xona raqami</label><input type="text" name="room_number" class="form-control form-control-sm" value="{{ r.room_number }}" required></div>
+                                                                <div class="col-4"><label class="form-label small">Qavat</label><input type="number" name="floor" class="form-control form-control-sm" value="{{ r.floor }}" required></div>
+                                                                <div class="col-4"><label class="form-label small">Sig'imi</label><input type="number" name="capacity" class="form-control form-control-sm" value="{{ r.capacity }}" required></div>
+                                                                <div class="col-4">
+                                                                    <label class="form-label small">Turi</label>
+                                                                    <select name="gender_type" class="form-select form-select-sm">
+                                                                        <option value="erkak" {% if r.gender_type == 'erkak' %}selected{% endif %}>O'g'il bolalar</option>
+                                                                        <option value="ayol" {% if r.gender_type == 'ayol' %}selected{% endif %}>Qiz bolalar</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div class="col-12"><label class="form-label small">Oylik to'lov (so'm)</label><input type="number" name="monthly_price" class="form-control form-control-sm" value="{{ r.monthly_price }}" required></div>
+                                                                <div class="col-12"><label class="form-label small">Jihozlanishi</label><input type="text" name="description" class="form-control form-control-sm" value="{{ r.description }}"></div>
+                                                            </div>
+                                                            <div class="modal-footer">
+                                                                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Bekor qilish</button>
+                                                                <button type="submit" class="btn btn-sm btn-primary">O'zgarishlarni saqlash</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. OTMLAR VA ADMINLAR (TAHRIRLASH + YANGI OTM + YANGI OTM ADMIN) -->
+            <div id="adm-unis" class="adm-tab d-none">
+                {% if current_user.role == 'superadmin' %}
+                    <div class="gov-panel mb-3">
+                        <div class="gov-panel-header"><span class="fw-bold small">Yangi universitet qo'shish</span></div>
+                        <div class="p-3">
+                            <form method="POST" action="{{ url_for('add_university') }}" class="row g-2">
+                                <div class="col-md-4"><input type="text" name="name" class="form-control form-control-sm" placeholder="OTM to'liq nomi" required></div>
+                                <div class="col-md-2"><input type="text" name="short_name" class="form-control form-control-sm" placeholder="Qisqa nomi (BuxDU)" required></div>
+                                <div class="col-md-2"><input type="text" name="city" class="form-control form-control-sm" placeholder="Shahar" required></div>
+                                <div class="col-md-2"><input type="text" name="address" class="form-control form-control-sm" placeholder="Manzil"></div>
+                                <div class="col-md-2 d-grid"><button class="btn btn-sm btn-primary">OTM qo'shish</button></div>
+                            </form>
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="gov-panel mb-3">
+                    <div class="gov-panel-header">
+                        <span class="fw-bold small">
+                            {% if current_user.role == 'superadmin' %}Universitetlar reyestri (Tahrirlash mumkin){% else %}Universitetingiz ma'lumotlari (Tahrirlash mumkin){% endif %}
+                        </span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>Qisqa nom</th><th>OTM nomi va bo'lim</th><th>Hudud / Manzil</th><th>Telefon</th><th class="text-end">Tahrirlash</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for u in universities %}
+                                    <tr>
+                                        <td class="fw-bold">{{ u.short_name }}</td>
+                                        <td>
+                                            <div class="fw-semibold">{{ u.name }}</div>
+                                            <div class="text-secondary" style="font-size: 0.75rem;">{{ u.department }}</div>
+                                        </td>
+                                        <td>{{ u.city }}, {{ u.address }}</td>
+                                        <td>{{ u.phone }}</td>
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editUniModal{{ u.id }}">
+                                                <i class="bi bi-pencil-square me-1"></i>Tahrirlash
+                                            </button>
+                                            {% if current_user.role == 'superadmin' %}
+                                                <form method="POST" action="{{ url_for('delete_university', uni_id=u.id) }}" class="d-inline">
+                                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                                </form>
+                                            {% endif %}
+
+                                            <!-- Edit University Modal -->
+                                            <div class="modal fade text-start" id="editUniModal{{ u.id }}" tabindex="-1">
+                                                <div class="modal-dialog">
+                                                    <div class="modal-content">
+                                                        <form method="POST" action="{{ url_for('edit_university', uni_id=u.id) }}">
+                                                            <div class="modal-header">
+                                                                <h6 class="modal-title fw-bold">OTM ma'lumotlarini tahrirlash: {{ u.short_name }}</h6>
+                                                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                            </div>
+                                                            <div class="modal-body row g-2">
+                                                                <div class="col-8"><label class="form-label small">To'liq nomi</label><input type="text" name="name" class="form-control form-control-sm" value="{{ u.name }}" required></div>
+                                                                <div class="col-4"><label class="form-label small">Qisqa nomi</label><input type="text" name="short_name" class="form-control form-control-sm" value="{{ u.short_name }}" required></div>
+                                                                <div class="col-5"><label class="form-label small">Shahar</label><input type="text" name="city" class="form-control form-control-sm" value="{{ u.city }}" required></div>
+                                                                <div class="col-7"><label class="form-label small">Manzil</label><input type="text" name="address" class="form-control form-control-sm" value="{{ u.address }}" required></div>
+                                                                <div class="col-7"><label class="form-label small">Mas'ul bo'lim</label><input type="text" name="department" class="form-control form-control-sm" value="{{ u.department }}"></div>
+                                                                <div class="col-5"><label class="form-label small">Telefon</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ u.phone }}"></div>
+                                                            </div>
+                                                            <div class="modal-footer">
+                                                                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Bekor qilish</button>
+                                                                <button type="submit" class="btn btn-sm btn-primary">Saqlash</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {% if current_user.role == 'superadmin' %}
+                    <div class="gov-panel">
+                        <div class="gov-panel-header"><span class="fw-bold small">Har bir universitet uchun alohida OTM Admini yaratish</span></div>
+                        <div class="p-3 border-bottom">
+                            <form method="POST" action="{{ url_for('add_uni_admin') }}" class="row g-2">
+                                <div class="col-md-3">
+                                    <select name="university_id" class="form-select form-select-sm" required>
+                                        <option value="">OTMni tanlang...</option>
+                                        {% for u in all_universities %}<option value="{{ u.id }}">{{ u.short_name }} — {{ u.name }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-3"><input type="text" name="full_name" class="form-control form-control-sm" placeholder="Admin F.I.O" required></div>
+                                <div class="col-md-2"><input type="email" name="email" class="form-control form-control-sm" placeholder="admin@otm.uz" required></div>
+                                <div class="col-md-2"><input type="text" name="password" class="form-control form-control-sm" placeholder="Parol (min 6)" required></div>
+                                <div class="col-md-2 d-grid"><button class="btn btn-sm btn-success">Admin yaratish</button></div>
+                            </form>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>OTM</th><th>Mas'ul Admin</th><th>Login (Email)</th><th>Telefon</th><th class="text-end">Amal</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for adm in uni_admins %}
+                                        <tr>
+                                            <td><span class="status-pill pill-blue">{{ adm.university_short }}</span></td>
+                                            <td class="fw-semibold">{{ adm.full_name }}</td>
+                                            <td><code>{{ adm.email }}</code></td>
+                                            <td>{{ adm.phone or '-' }}</td>
+                                            <td class="text-end">
+                                                <form method="POST" action="{{ url_for('delete_uni_admin', user_id=adm.id) }}">
+                                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- 4. TALABALAR REYESTRI (TAHRIRLASH BILAN) -->
+            <div id="adm-students" class="adm-tab d-none">
+                <div class="gov-panel">
+                    <div class="gov-panel-header"><span class="fw-bold small">Talabalar ma'lumotlar bazasi</span></div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>Talaba ID</th><th>F.I.O</th><th>OTM / Fakultet / Guruh</th><th>TTJ holati</th><th class="text-end">Tahrirlash</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for s in students %}
+                                    <tr>
+                                        <td class="font-monospace fw-semibold">{{ s.student_code }}</td>
+                                        <td><strong>{{ s.full_name }}</strong><div class="text-secondary" style="font-size: 0.75rem;">{{ s.email }} &bull; {{ s.phone or '' }}</div></td>
+                                        <td>{{ s.university_short or '' }} &bull; {{ s.faculty or '-' }} ({{ s.group_name or '' }}, {{ s.course }}-kurs)</td>
+                                        <td>
+                                            {% if s.active_room %}<span class="status-pill pill-green">{{ s.active_room }}</span>
+                                            {% else %}<span class="status-pill pill-amber">Biriktirilmagan</span>{% endif %}
+                                        </td>
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editStudentModal{{ s.id }}">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </button>
+
+                                            <div class="modal fade text-start" id="editStudentModal{{ s.id }}" tabindex="-1">
+                                                <div class="modal-dialog">
+                                                    <div class="modal-content">
+                                                        <form method="POST" action="{{ url_for('edit_student', student_id=s.id) }}">
+                                                            <div class="modal-header">
+                                                                <h6 class="modal-title fw-bold">Talaba ma'lumotlarini tahrirlash</h6>
+                                                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                            </div>
+                                                            <div class="modal-body row g-2">
+                                                                <div class="col-12"><label class="form-label small">F.I.O</label><input type="text" name="full_name" class="form-control form-control-sm" value="{{ s.full_name }}" required></div>
+                                                                <div class="col-6"><label class="form-label small">Telefon</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ s.phone or '' }}"></div>
+                                                                <div class="col-6"><label class="form-label small">Guruh</label><input type="text" name="group_name" class="form-control form-control-sm" value="{{ s.group_name or '' }}"></div>
+                                                                <div class="col-8"><label class="form-label small">Fakultet</label><input type="text" name="faculty" class="form-control form-control-sm" value="{{ s.faculty or '' }}"></div>
+                                                                <div class="col-4"><label class="form-label small">Kurs</label><input type="number" name="course" class="form-control form-control-sm" value="{{ s.course }}" min="1" max="6"></div>
+                                                            </div>
+                                                            <div class="modal-footer">
+                                                                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Bekor qilish</button>
+                                                                <button type="submit" class="btn btn-sm btn-primary">Saqlash</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. TO'LOVLAR -->
+            <div id="adm-payments" class="adm-tab d-none">
+                <div class="gov-panel mb-3">
+                    <div class="gov-panel-header"><span class="fw-bold small">To'lov kvitansiyasini kiritish</span></div>
+                    <div class="p-3">
+                        <form method="POST" action="{{ url_for('add_payment') }}" class="row g-2">
+                            <div class="col-md-4">
+                                <select name="student_id" class="form-select form-select-sm" required>
+                                    {% for s in students %}<option value="{{ s.id }}">{{ s.full_name }} ({{ s.student_code }})</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-2"><input type="number" name="amount" class="form-control form-control-sm" value="220000" required></div>
+                            <div class="col-md-2"><input type="text" name="month_label" class="form-control form-control-sm" placeholder="Noyabr 2026" required></div>
+                            <div class="col-md-2">
+                                <select name="payment_method" class="form-select form-select-sm">
+                                    <option value="Payme">Payme</option>
+                                    <option value="Click">Click</option>
+                                    <option value="Bank kvitansiyasi">Bank kvitansiyasi</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 d-grid"><button class="btn btn-sm btn-success">Saqlash</button></div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="gov-panel">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>Chek №</th><th>Talaba</th><th>OTM</th><th>Davr</th><th>Usul</th><th>Summa</th><th class="text-end">Amal</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for p in payments %}
+                                    <tr>
+                                        <td class="font-monospace">{{ p.transaction_id }}</td>
+                                        <td class="fw-semibold">{{ p.student_name }}</td>
+                                        <td>{{ p.university_short or '' }}</td>
+                                        <td>{{ p.month_label }}</td>
+                                        <td>{{ p.payment_method }}</td>
+                                        <td class="fw-bold text-success">{{ "{:,}".format(p.amount) }} so'm</td>
+                                        <td class="text-end">
+                                            <form method="POST" action="{{ url_for('delete_payment', pay_id=p.id) }}">
+                                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <nav class="mobile-bottom-nav">
+        <button class="mobile-nav-btn active" onclick="showAdminTab('adm-orders', this)"><i class="bi bi-file-earmark-text"></i><span>Orderlar</span></button>
+        <button class="mobile-nav-btn" onclick="showAdminTab('adm-rooms', this)"><i class="bi bi-door-open"></i><span>Xonalar</span></button>
+        <button class="mobile-nav-btn" onclick="showAdminTab('adm-unis', this)"><i class="bi bi-bank"></i><span>OTM</span></button>
+        <button class="mobile-nav-btn" onclick="showAdminTab('adm-payments', this)"><i class="bi bi-cash-coin"></i><span>To'lovlar</span></button>
+    </nav>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showAdminTab(tabId, btn) {
+    document.querySelectorAll('.adm-tab').forEach(el => el.classList.add('d-none'));
+    document.getElementById(tabId).classList.remove('d-none');
+    document.querySelectorAll('.sidebar-link, .mobile-nav-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}UniDorm — Talaba ro'yxatdan o'tishi{% endblock %}
+
+{% block body %}
+<div class="auth-wrapper">
+    <div class="auth-card" style="max-width: 540px;">
+        <div class="auth-header">
+            <div class="auth-logo"><i class="bi bi-person-vcard"></i></div>
+            <div>
+                <div class="fw-bold fs-6">TALABA SHAXSIY HISOBINI OCHISH</div>
+                <div class="small opacity-75" style="font-size: 0.78rem;">O'z universitetingizni tanlang va kabinet oching</div>
+            </div>
+        </div>
+
+        <div class="p-4">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} py-2 px-3 small mb-3">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Oliy ta'lim muassasasi (OTM) *</label>
+                        <select name="university_id" class="form-select" required>
+                            <option value="">OTMni tanlang...</option>
+                            {% for u in universities %}
+                                <option value="{{ u.id }}">{{ u.name }} ({{ u.city }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold text-secondary mb-1">F.I.O *</label>
+                        <input type="text" name="full_name" class="form-control" placeholder="Familiya Ism Sharif" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary mb-1">HEMIS Talaba ID (ixtiyoriy)</label>
+                        <input type="text" name="student_code" class="form-control" placeholder="12 xonali ID raqam">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Telefon raqami</label>
+                        <input type="text" name="phone" class="form-control" placeholder="+998 90 123-45-67">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Email (Login) *</label>
+                        <input type="email" name="email" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Parol (kamida 6 belgi) *</label>
+                        <input type="password" name="password" class="form-control" minlength="6" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Fakultet</label>
+                        <input type="text" name="faculty" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Kurs</label>
+                        <select name="course" class="form-select">
+                            <option value="1">1-kurs</option>
+                            <option value="2">2-kurs</option>
+                            <option value="3">3-kurs</option>
+                            <option value="4">4-kurs</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Jinsi *</label>
+                        <select name="gender" class="form-select" required>
+                            <option value="erkak">Erkak</option>
+                            <option value="ayol">Ayol</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="d-grid mt-4">
+                    <button type="submit" class="btn fw-semibold py-2 text-white" style="background: #0f294a;">
+                        Hisobni yaratish va kirish
+                    </button>
+                </div>
+            </form>
+
+            <div class="text-center mt-3 pt-3 border-top small">
+                Avval ro'yxatdan o'tganmisiz? <a href="{{ url_for('login') }}" class="fw-semibold text-decoration-none">Tizimga kirish</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

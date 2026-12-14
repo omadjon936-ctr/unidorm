@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}OTMlar reyestri — UniDorm{% endblock %}
+
+{% block body %}
+<div class="min-vh-100 d-flex flex-column">
+    <div class="py-3 px-4 text-white d-flex justify-content-between align-items-center" style="background: #0f294a;">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-building-check fs-5"></i>
+            <span class="fw-bold small">UNIDORM — OTM YOTOQXONALARI REYESTRI</span>
+        </div>
+        <a href="{{ url_for('login') }}" class="btn btn-sm btn-light fw-semibold">Kirish</a>
+    </div>
+
+    <div class="container py-4" style="max-width: 1100px;">
+        <div class="row g-3">
+            <div class="col-lg-5">
+                <div class="fw-bold small text-uppercase text-secondary mb-2">Oliy ta'lim muassasalari ro'yxati</div>
+                <div class="d-flex flex-column gap-2">
+                    {% for u in universities %}
+                        <a href="{{ url_for('public_universities', id=u.id) }}"
+                           class="uni-list-item {% if selected_uni and selected_uni.id == u.id %}border-primary bg-white shadow-sm{% endif %}">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <span class="badge bg-secondary-subtle text-dark mb-1">{{ u.short_name }} &bull; {{ u.city }}</span>
+                                    <div class="fw-bold small">{{ u.name }}</div>
+                                </div>
+                                <span class="status-pill pill-green">{{ u.total_free }} bo'sh o'rin</span>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                {% if selected_uni %}
+                    <div class="gov-panel p-4">
+                        <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+                            <div>
+                                <span class="status-pill pill-blue mb-2">{{ selected_uni.short_name }}</span>
+                                <h5 class="fw-bold mb-1">{{ selected_uni.name }}</h5>
+                                <div class="small text-secondary"><i class="bi bi-geo-alt me-1"></i>{{ selected_uni.address }}</div>
+                                <div class="small text-secondary"><i class="bi bi-telephone me-1"></i>{{ selected_uni.department }}: {{ selected_uni.phone }}</div>
+                            </div>
+                            <a href="{{ url_for('login', uni_id=selected_uni.id) }}" class="btn btn-sm text-white fw-semibold" style="background: #0f294a;">
+                                Kabinetga kirish
+                            </a>
+                        </div>
+
+                        <div class="row g-2 mb-3 text-center">
+                            <div class="col-4"><div class="p-2 bg-light rounded"><div class="small text-muted">Jami xonalar</div><div class="fw-bold">{{ selected_uni.total_rooms }}</div></div></div>
+                            <div class="col-4"><div class="p-2 bg-light rounded"><div class="small text-muted">Umumiy sig'im</div><div class="fw-bold">{{ selected_uni.total_capacity }}</div></div></div>
+                            <div class="col-4"><div class="p-2 bg-light rounded"><div class="small text-muted">Bo'sh o'rinlar</div><div class="fw-bold text-success">{{ selected_uni.total_free }}</div></div></div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>Bino / Xona</th><th>Turi</th><th>Bo'sh o'rin</th><th>Oylik to'lov</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for r in rooms %}
+                                        <tr>
+                                            <td class="fw-semibold">{{ r.building }}, {{ r.room_number }}-xona</td>
+                                            <td>{{ "O'g'il bolalar" if r.gender_type == 'erkak' else "Qiz bolalar" }}</td>
+                                            <td>{{ r.free_beds }} / {{ r.capacity }}</td>
+                                            <td>{{ "{:,}".format(r.monthly_price) }} so'm</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="gov-panel p-5 text-center text-secondary">
+                        <i class="bi bi-bank fs-1 d-block mb-2 opacity-50"></i>
+                        <div class="fw-semibold">Ma'lumotlarni ko'rish uchun chap ro'yxatdan universitetni tanlang</div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
